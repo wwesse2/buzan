@@ -507,6 +507,7 @@ local cfg = {
 	},
 	puffshrooms = {
 		enabled = false,
+		raritypriority = "Highest Rarity",
 		blacklistedfields = false,
 		highlvlpriority = false,
 		priorityfields = false,
@@ -56256,108 +56257,140 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 	end
 end
 
-local function findPuffshroom(v118, v119, v120)
-	if not v118 and not (not cfg.puffshrooms.maintain or not buffs.PuffBlessing or buffs.PuffBlessing.Text.Text ~= "x100" or not (buffs.PuffBlessing.Percent.Size.Y.Scale > 0.3)) then
-		return
+local findPuffshroom
+
+do
+	local rarityRanks = { Common = 1, Rare = 2, Epic = 3, Legendary = 4, Mythic = 5 }
+
+	local function rarityPriority(rarity)
+		local priority = cfg.puffshrooms.raritypriority or "Highest Rarity"
+		if priority == "Off" then
+			return 0
+		end
+		if priority == rarity then
+			return 6
+		end
+		return rarityRanks[rarity] or 1
 	end
-	local bestPuffshroom = nil
 
-	for k in pairs(tracked.puffshrooms) do
-		local PuffballTop = k:FindFirstChild("Puffball Top")
-		if not PuffballTop or not PuffballTop:FindFirstChild("Attachment") then
-			continue
+	local function isBetterPuffshroom(candidate, best)
+		if not best then
+			return true
 		end
-
-		if not PuffballTop.Attachment:FindFirstChild("Gui") then
-			continue
+		local candidatePriority = rarityPriority(candidate.rarity)
+		local bestPriority = rarityPriority(best.rarity)
+		if candidatePriority ~= bestPriority then
+			return candidatePriority > bestPriority
 		end
-
-		if not PuffballTop.Attachment.Gui:FindFirstChild("NameRow") then
-			continue
+		if candidate.priofield ~= best.priofield then
+			return candidate.priofield
 		end
-		local remainingSeconds = 0
-
-		for _, child in pairs(PuffballTop.Attachment.Gui:GetChildren()) do
-			if not (child.Name ~= "BarRow" or not child:FindFirstChild("Bar")) then
-				local NumberLabel = child.Bar:FindFirstChild("NumberLabel")
-
-				if NumberLabel then
-					local text = NumberLabel.Text
-					local v123, colonCount = string.gsub(text, ":", "")
-
-					if colonCount > 0 or string.find(text, "s") then
-						local minutesPart = nil
-						local secondsPart
-
-						if colonCount ~= 1 then
-							secondsPart = string.match(text, "%d+")
-						else
-							minutesPart, secondsPart = string.match(text, "(%d+):(%d+)")
-						end
-
-						if minutesPart then
-							remainingSeconds += tonumber(minutesPart) * 60
-						end
-
-						if secondsPart then
-							remainingSeconds += tonumber(secondsPart)
-						end
-
-						break
-					end
-				end
-			end
+		if cfg.puffshrooms.highlvlpriority and candidate.lvl ~= best.lvl then
+			return candidate.lvl > best.lvl
 		end
+		return candidate.d < best.d
+	end
 
-		if not (cfg.puffshrooms.mintime < remainingSeconds) then
-			tracked.puffshrooms[k] = nil
-			continue
+	findPuffshroom = function(preferredField, currentPuffshroom, currentRarity)
+		if not preferredField and not (not cfg.puffshrooms.maintain or not buffs.PuffBlessing or buffs.PuffBlessing.Text.Text ~= "x100" or not (buffs.PuffBlessing.Percent.Size.Y.Scale > 0.3)) then
+			return
 		end
-		local text = PuffballTop.Attachment.Gui.NameRow.TextLabel.Text
-		local puffRarity = string.match(text, "(%a*)%s+Puffshroom") or "Common"
-		local puffLevel = tonumber(string.match(text, "Lvl (%d+)")) or 1
+		-- Keep farming the current target when rarity priority is disabled.
+		if currentRarity and cfg.puffshrooms.raritypriority == "Off" then
+			return
+		end
+		local bestPuffshroom = nil
 
-		if puffLevel <= cfg.puffshrooms.max and cfg.puffshrooms.min <= puffLevel and k:FindFirstChild("Puffball Stem") then
-			local field = getFieldAt(k["Puffball Stem"].Position)
-			if not field or not availableFields[field.Name] or not ((not cfg.puffshrooms.blacklistedfields or not cfg.puffshrooms.blacklistedfields[field.Name]) and (field.Name ~= "Mountain Top Field" or not tracked.mondo)) then
+		for k in pairs(tracked.puffshrooms) do
+			local PuffballTop = k:FindFirstChild("Puffball Top")
+			if not PuffballTop or not PuffballTop:FindFirstChild("Attachment") then
 				continue
 			end
 
-			if not (not v120 and (cfg.puffshrooms.rarity == "Common" or not ((cfg.puffshrooms.rarity ~= "Rare" or puffRarity == "Common") and (cfg.puffshrooms.rarity ~= "Epic" or puffRarity == "Common" or puffRarity == "Rare")))) then
-				if not v120 or not (v119 ~= k and not ((v120 ~= "Common" or puffRarity == "Common") and (v120 ~= "Rare" or puffRarity == "Common" or puffRarity == "Rare") and (v120 ~= "Epic" or puffRarity == "Common" or puffRarity == "Rare" or puffRarity == "Epic") and (v120 ~= "Legendary" or puffRarity == "Common" or puffRarity == "Rare" or puffRarity == "Epic" or puffRarity == "Legendary"))) then
-					continue
-				end
-				return true
+			if not PuffballTop.Attachment:FindFirstChild("Gui") then
+				continue
 			end
 
-			local distance = distanceTo(PuffballTop.Position)
+			if not PuffballTop.Attachment.Gui:FindFirstChild("NameRow") then
+				continue
+			end
+			local remainingSeconds = 0
 
-			if not bestPuffshroom then
-				bestPuffshroom = { d = distance, rarity = puffRarity, lvl = puffLevel, v = k }
-			elseif not (puffRarity ~= "Rare" or bestPuffshroom.rarity ~= "Common") then
-				bestPuffshroom = { d = distance, rarity = puffRarity, lvl = puffLevel, v = k }
-			elseif not (puffRarity ~= "Epic" or not (bestPuffshroom.rarity == "Common" or bestPuffshroom.rarity == "Rare")) then
-				bestPuffshroom = { d = distance, rarity = puffRarity, lvl = puffLevel, v = k }
-			elseif not (puffRarity ~= "Legendary" or not (bestPuffshroom.rarity == "Common" or bestPuffshroom.rarity == "Rare" or bestPuffshroom.rarity == "Epic")) then
-				bestPuffshroom = { d = distance, rarity = puffRarity, lvl = puffLevel, v = k }
-			elseif puffRarity ~= "Mythic" or not (bestPuffshroom.rarity == "Common" or bestPuffshroom.rarity == "Rare" or bestPuffshroom.rarity == "Epic" or bestPuffshroom.rarity == "Legendary") then
-				if puffRarity == bestPuffshroom.rarity then
-					local priorityfields = v118 == field.Name or cfg.puffshrooms.priorityfields and cfg.puffshrooms.priorityfields[field.Name]
+			for _, child in pairs(PuffballTop.Attachment.Gui:GetChildren()) do
+				if not (child.Name ~= "BarRow" or not child:FindFirstChild("Bar")) then
+					local NumberLabel = child.Bar:FindFirstChild("NumberLabel")
 
-					if not ((not priorityfields or not (not bestPuffshroom.priofield or not cfg.puffshrooms.highlvlpriority and distance < bestPuffshroom.d or not (not cfg.puffshrooms.highlvlpriority or not (bestPuffshroom.lvl < puffLevel) and (puffLevel ~= bestPuffshroom.lvl or not (distance < bestPuffshroom.d))))) and not (not priorityfields and not bestPuffshroom.priofield and (not cfg.puffshrooms.highlvlpriority and distance < bestPuffshroom.d or not (not cfg.puffshrooms.highlvlpriority or not (bestPuffshroom.lvl < puffLevel) and (puffLevel ~= bestPuffshroom.lvl or not (distance < bestPuffshroom.d)))))) then
-						bestPuffshroom = { d = distance, rarity = puffRarity, lvl = puffLevel, v = k, priofield = priorityfields }
+					if NumberLabel then
+						local text = NumberLabel.Text
+						local v123, colonCount = string.gsub(text, ":", "")
+
+						if colonCount > 0 or string.find(text, "s") then
+							local minutesPart = nil
+							local secondsPart
+
+							if colonCount ~= 1 then
+								secondsPart = string.match(text, "%d+")
+							else
+								minutesPart, secondsPart = string.match(text, "(%d+):(%d+)")
+							end
+
+							if minutesPart then
+								remainingSeconds += tonumber(minutesPart) * 60
+							end
+
+							if secondsPart then
+								remainingSeconds += tonumber(secondsPart)
+							end
+
+							break
+						end
 					end
 				end
-			else
-				bestPuffshroom = { d = distance, rarity = puffRarity, lvl = puffLevel, v = k }
+			end
+
+			if not (cfg.puffshrooms.mintime < remainingSeconds) then
+				tracked.puffshrooms[k] = nil
+				continue
+			end
+			local text = PuffballTop.Attachment.Gui.NameRow.TextLabel.Text
+			local puffRarity = string.match(text, "(%a*)%s+Puffshroom") or "Common"
+			local puffLevel = tonumber(string.match(text, "Lvl (%d+)")) or 1
+			local stem = k:FindFirstChild("Puffball Stem")
+			if not stem or puffLevel < cfg.puffshrooms.min or puffLevel > cfg.puffshrooms.max then
+				continue
+			end
+			local field = getFieldAt(stem.Position)
+			if not field or not availableFields[field.Name] or (cfg.puffshrooms.blacklistedfields and cfg.puffshrooms.blacklistedfields[field.Name]) or (field.Name == "Mountain Top Field" and tracked.mondo) then
+				continue
+			end
+			if (rarityRanks[puffRarity] or 1) < (rarityRanks[cfg.puffshrooms.rarity] or 1) then
+				continue
+			end
+
+			-- Interrupt only for a strictly higher rarity priority to avoid target hopping.
+			if currentRarity then
+				if k ~= currentPuffshroom and rarityPriority(puffRarity) > rarityPriority(currentRarity) then
+					return true
+				end
+				continue
+			end
+
+			local candidate = {
+				d = distanceTo(PuffballTop.Position),
+				rarity = puffRarity,
+				lvl = puffLevel,
+				v = k,
+				priofield = not not (preferredField == field.Name or cfg.puffshrooms.priorityfields and cfg.puffshrooms.priorityfields[field.Name]),
+			}
+			if isBetterPuffshroom(candidate, bestPuffshroom) then
+				bestPuffshroom = candidate
 			end
 		end
-	end
 
-	if not bestPuffshroom then
-		return
+		if bestPuffshroom then
+			return bestPuffshroom.v, bestPuffshroom.rarity, bestPuffshroom.lvl
+		end
 	end
-	return bestPuffshroom.v, bestPuffshroom.rarity, bestPuffshroom.lvl
 end
 
 local farmPuffshroom
@@ -64893,12 +64926,13 @@ which bees and get all 3 targets if
 				end
 			end, "puffshrooms", "enabled")
 
+			Puffshrooms.AddDropdown("Priority of Rarity", { "Highest Rarity", "Common", "Rare", "Epic", "Legendary", "Mythic", "Off" }, nil, nil, "puffshrooms", "raritypriority")
 			Puffshrooms.AddSwitch("High Level Priority", nil, "puffshrooms", "highlvlpriority")
 			Puffshrooms.AddSwitch("Maintain 100x Blessing", nil, "puffshrooms", "maintain")
 			Puffshrooms.AddSlider("Minimum Level", nil, 1, 30, "puffshrooms", "min", { Left = true })
 			Puffshrooms.AddSlider("Maximum Level", nil, 1, 30, "puffshrooms", "max", { Left = true })
 			Puffshrooms.AddSlider("Minimum Time (seconds)", nil, 1, 60, "puffshrooms", "mintime", { Left = true })
-			Puffshrooms.AddDropdown("Minimum Rarity", { "Common", "Rare", "Epic" }, nil, nil, "puffshrooms", "rarity")
+			Puffshrooms.AddDropdown("Minimum Rarity", { "Common", "Rare", "Epic", "Legendary", "Mythic" }, nil, nil, "puffshrooms", "rarity")
 			Puffshrooms.AddDropdown("Allowed Fields", availableFields, true, nil, "puffshrooms", "blacklistedfields", { Field = true, Multiple = true, Blacklist = true })
 			Puffshrooms.AddDropdown("Priority Fields", availableFields, true, nil, "puffshrooms", "priorityfields", { Field = true, Multiple = true })
 			followFolder.AddLabel("This will not work if hide other players is enabled")
