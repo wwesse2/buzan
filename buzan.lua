@@ -65209,7 +65209,13 @@ which bees and get all 3 targets if
 						end)
 					end
 				end))
-				Planters.AddSlider("Planter Progress Size (%)", resizeAllPlanterGuis, 50, 300, "planters", "progressscale", { Left = true })
+				local progressSizeSlider = Planters.AddSlider("Planter Progress Size (%)", resizeAllPlanterGuis, 50, 300, "planters", "progressscale", { Left = true })
+				Planters.AddButton("Increase Progress Size (+25%)", function()
+					progressSizeSlider.Set((tonumber(cfg.planters.progressscale) or 150) + 25)
+				end)
+				Planters.AddButton("Decrease Progress Size (-25%)", function()
+					progressSizeSlider.Set((tonumber(cfg.planters.progressscale) or 150) - 25)
+				end)
 				resizeAllPlanterGuis()
 				local planterFolders = {}
 				local cycleFolders = {}
