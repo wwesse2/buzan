@@ -1437,7 +1437,6 @@ do
 	ScreenGui.ScreenInsets = Enum.ScreenInsets.None
 	ScreenGui.Parent = gethui and gethui() or getService("CoreGui")
 	_G.atlas = ScreenGui
-	local visible = true
 	local fieldClones = {}
 	local vector2 = Vector2.new(450, 280)
 	local vector22 = Vector2.new(450, 280)
@@ -1502,6 +1501,65 @@ do
 	local activeTabFrame2 = nil
 	local activeTabButton = nil
 	local dragState = nil
+
+	-- Each window keeps its own collapse state and restores only its own contents.
+	local function setupWindowCollapse(window, bar, getExpandedSize)
+		local expanded = true
+		local bodyHidden = false
+		local hiddenChildren = setmetatable({}, { __mode = "k" })
+		local sizeTween, rotationTween
+
+		local function hideChild(child)
+			if child:IsA("GuiObject") and child ~= bar then
+				if hiddenChildren[child] == nil then
+					hiddenChildren[child] = child.Visible
+				end
+				child.Visible = false
+			end
+		end
+
+		window.ChildAdded:Connect(function(child)
+			if bodyHidden then
+				hideChild(child)
+			end
+		end)
+
+		bar.Indicator.MouseButton1Click:Connect(function()
+			expanded = not expanded
+			if sizeTween then sizeTween:Cancel() end
+			if rotationTween then rotationTween:Cancel() end
+			if dragState then dragState[window] = nil end
+
+			if not expanded then
+				bodyHidden = true
+				for _, child in ipairs(window:GetChildren()) do
+					hideChild(child)
+				end
+			end
+			bar.Frame.Visible = expanded
+
+			local size = getExpandedSize()
+			local tweenInfo = TweenInfo.new(0.1, Enum.EasingStyle.Linear, Enum.EasingDirection.In)
+			sizeTween = TweenService:Create(window, tweenInfo, {
+				Size = UDim2.new(0, size.X, 0, expanded and size.Y or bar.Size.Y.Offset),
+			})
+			local currentTween = sizeTween
+			currentTween.Completed:Connect(function(playbackState)
+				if expanded and sizeTween == currentTween and playbackState == Enum.PlaybackState.Completed then
+					bodyHidden = false
+					for child, wasVisible in pairs(hiddenChildren) do
+						if child.Parent == window then
+							child.Visible = wasVisible
+						end
+						hiddenChildren[child] = nil
+					end
+				end
+			end)
+			rotationTween = TweenService:Create(bar.Indicator, tweenInfo, { Rotation = expanded and 90 or 180 })
+			currentTween:Play()
+			rotationTween:Play()
+		end)
+	end
 
 	connections:Add("drag", UserInputService.InputChanged:Connect(function(n)
 		if dragState and (n.UserInputType == Enum.UserInputType.MouseMovement or n.UserInputType == Enum.UserInputType.Touch) then
@@ -2184,7 +2242,6 @@ do
 		end)
 
 		local clone = uiParts.bar:Clone()
-		local indicator = clone.Indicator
 		clone.Title.Text = "buzan Console"
 		clone.Parent = Frame8
 
@@ -2198,12 +2255,7 @@ do
 			end
 		end)
 
-		indicator.MouseButton1Click:Connect(function()
-			visible = not visible
-			clone.Frame.Visible = visible
-			TweenService:Create(Frame8, TweenInfo.new(0.1, Enum.EasingStyle.Linear, Enum.EasingDirection.In), { Size = visible and UDim2.new(0, vector24.X, 0, vector24.Y) or UDim2.new(0, vector24.X, 0, 36) }):Play()
-			TweenService:Create(indicator, TweenInfo.new(0.1, Enum.EasingStyle.Linear, Enum.EasingDirection.In), { Rotation = visible and 90 or 180 }):Play()
-		end)
+		setupWindowCollapse(Frame8, clone, function() return vector24 end)
 
 		logger.toggle = function(visible2)
 			logger.visible = visible2
@@ -2423,7 +2475,6 @@ do
 
 	do
 		local clone = uiParts.bar:Clone()
-		local indicator = clone.Indicator
 		clone.Title.Text = title
 		clone.Parent = ImageLabel
 
@@ -2437,12 +2488,7 @@ do
 			end
 		end)
 
-		indicator.MouseButton1Click:Connect(function()
-			visible = not visible
-			clone.Frame.Visible = visible
-			TweenService:Create(ImageLabel, TweenInfo.new(0.1, Enum.EasingStyle.Linear, Enum.EasingDirection.In), { Size = visible and UDim2.new(0, vector22.X, 0, vector22.Y) or UDim2.new(0, vector22.X, 0, 36) }):Play()
-			TweenService:Create(indicator, TweenInfo.new(0.1, Enum.EasingStyle.Linear, Enum.EasingDirection.In), { Rotation = visible and 90 or 180 }):Play()
-		end)
+		setupWindowCollapse(ImageLabel, clone, function() return vector22 end)
 	end
 
 	local Frame8 = Instance.new("Frame")
