@@ -65219,44 +65219,6 @@ which bees and get all 3 targets if
 				local Planters = planters.AddFolder("Planters")
 				local planterTimersFolder = planters.AddFolder("Planter Timers", true)
 
-				-- Keep original dimensions so changing the slider never compounds the scale.
-				local planterGuiSizes = setmetatable({}, { __mode = "k" })
-				local planterTextSizes = setmetatable({}, { __mode = "k" })
-				local function resizePlanterGui(gui)
-					if not gui:IsA("BillboardGui") or gui.Name ~= "Planter Gui" or not gui:FindFirstAncestor("PlanterBulb") then
-						return
-					end
-					local size = planterGuiSizes[gui] or gui.Size
-					planterGuiSizes[gui] = size
-					local scale = math.clamp(tonumber(cfg.planters.progressscale) or 150, 50, 300) / 100
-					gui.Size = UDim2.new(size.X.Scale * scale, size.X.Offset * scale, size.Y.Scale * scale, size.Y.Offset * scale)
-					local bar = gui:FindFirstChild("Bar")
-					local label = bar and bar:FindFirstChild("TextLabel")
-					if label and label:IsA("TextLabel") then
-						local textSize = planterTextSizes[label] or label.TextSize
-						planterTextSizes[label] = textSize
-						label.TextSize = math.clamp(math.round(textSize * scale), 1, 100)
-					end
-				end
-				local function resizeAllPlanterGuis()
-					for _, object in ipairs(workspace.Planters:GetDescendants()) do
-						if object.Name == "Planter Gui" then
-							resizePlanterGui(object)
-						end
-					end
-				end
-				connections:Add("planterProgressScale", workspace.Planters.DescendantAdded:Connect(function(object)
-					if object.Name == "Planter Gui" or object.Name == "Bar" or object.Name == "TextLabel" then
-						task.defer(function()
-							local gui = object.Name == "Planter Gui" and object or object:FindFirstAncestor("Planter Gui")
-							if gui and gui:IsDescendantOf(workspace.Planters) then
-								resizePlanterGui(gui)
-							end
-						end)
-					end
-				end))
-				Planters.AddSlider("Planter Progress Size (%)", resizeAllPlanterGuis, 50, 300, "planters", "progressscale", { Left = true })
-				resizeAllPlanterGuis()
 				local planterFolders = {}
 				local cycleFolders = {}
 				local Nectar = nil
@@ -67079,6 +67041,47 @@ more accurate dodging]],
 				local Debug = debug_.AddFolder("Debug")
 				local antiLagFolder = debug_.AddFolder("Anti Lag", true)
 				local detectedFolder = debug_.AddFolder("Detected Features")
+
+				do
+					-- Keep original dimensions so changing the slider never compounds the scale.
+					local planterGuiSizes = setmetatable({}, { __mode = "k" })
+					local planterTextSizes = setmetatable({}, { __mode = "k" })
+					local function resizePlanterGui(gui)
+						if not gui:IsA("BillboardGui") or gui.Name ~= "Planter Gui" or not gui:FindFirstAncestor("PlanterBulb") then
+							return
+						end
+						local size = planterGuiSizes[gui] or gui.Size
+						planterGuiSizes[gui] = size
+						local scale = math.clamp(tonumber(cfg.planters.progressscale) or 150, 50, 300) / 100
+						gui.Size = UDim2.new(size.X.Scale * scale, size.X.Offset * scale, size.Y.Scale * scale, size.Y.Offset * scale)
+						local bar = gui:FindFirstChild("Bar")
+						local label = bar and bar:FindFirstChild("TextLabel")
+						if label and label:IsA("TextLabel") then
+							local textSize = planterTextSizes[label] or label.TextSize
+							planterTextSizes[label] = textSize
+							label.TextSize = math.clamp(math.round(textSize * scale), 1, 100)
+						end
+					end
+					local function resizeAllPlanterGuis()
+						for _, object in ipairs(workspace.Planters:GetDescendants()) do
+							if object.Name == "Planter Gui" then
+								resizePlanterGui(object)
+							end
+						end
+					end
+					connections:Add("planterProgressScale", workspace.Planters.DescendantAdded:Connect(function(object)
+						if object.Name == "Planter Gui" or object.Name == "Bar" or object.Name == "TextLabel" then
+							task.defer(function()
+								local gui = object.Name == "Planter Gui" and object or object:FindFirstAncestor("Planter Gui")
+								if gui and gui:IsDescendantOf(workspace.Planters) then
+									resizePlanterGui(gui)
+								end
+							end)
+						end
+					end))
+					Debug.AddSlider("Planter Progress Size (%)", resizeAllPlanterGuis, 50, 300, "planters", "progressscale", { Left = true })
+					resizeAllPlanterGuis()
+				end
 
 				Debug.AddSwitch("Anonymous Mode", function(enabled)
 					if not state.hive then
