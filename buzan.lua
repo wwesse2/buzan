@@ -3048,6 +3048,7 @@ do
 					local indentPrefix = "   "
 					local selectedIndent = " "
 					local TextButton3, ImageLabel5 = Instance.new("TextButton")
+					TextButton3:SetAttribute("DropdownItem", itemName)
 
 					if not field then
 						if planter then
@@ -3142,6 +3143,16 @@ do
 					else
 						TextButton3.MouseButton1Click:Connect(function()
 							selected[itemName] = not selected[itemName]
+							local exclusive = options and options.Exclusive
+							if exclusive and selected[itemName] then
+								for _, itemButton in ipairs(objects:GetChildren()) do
+									local otherName = itemButton:GetAttribute("DropdownItem")
+									if otherName and otherName ~= itemName and (exclusive[itemName] or exclusive[otherName]) then
+										selected[otherName] = false
+										itemButton.Text = indentPrefix .. otherName
+									end
+								end
+							end
 							local text = selected[itemName]
 
 							if text then
@@ -56263,14 +56274,21 @@ do
 	local rarityRanks = { Common = 1, Rare = 2, Epic = 3, Legendary = 4, Mythic = 5 }
 
 	local function rarityPriority(rarity)
-		local priority = cfg.puffshrooms.raritypriority or "Highest Rarity"
-		if priority == "Off" then
+		local priority = cfg.puffshrooms.raritypriority
+		local rank = rarityRanks[rarity] or 1
+		if type(priority) == "table" then
+			if priority.Off then
+				return 0
+			end
+			if priority[rarity] then
+				return rank + 5
+			end
+		elseif priority == "Off" then
 			return 0
+		elseif priority == rarity then
+			return rank + 5
 		end
-		if priority == rarity then
-			return 6
-		end
-		return rarityRanks[rarity] or 1
+		return rank
 	end
 
 	local function isBetterPuffshroom(candidate, best)
@@ -56296,7 +56314,7 @@ do
 			return
 		end
 		-- Keep farming the current target when rarity priority is disabled.
-		if currentRarity and cfg.puffshrooms.raritypriority == "Off" then
+		if currentRarity and rarityPriority(currentRarity) == 0 then
 			return
 		end
 		local bestPuffshroom = nil
@@ -64926,7 +64944,22 @@ which bees and get all 3 targets if
 				end
 			end, "puffshrooms", "enabled")
 
-			Puffshrooms.AddDropdown("Priority of Rarity", { "Highest Rarity", "Common", "Rare", "Epic", "Legendary", "Mythic", "Off" }, nil, nil, "puffshrooms", "raritypriority")
+			do
+				local rarityOptions = { "Common", "Rare", "Epic", "Legendary", "Mythic", "Off" }
+				local savedPriority = cfg.puffshrooms.raritypriority
+				local selectedRarities = {}
+				-- Preserve the old single selection when upgrading to multiple choices.
+				for _, rarity in ipairs(rarityOptions) do
+					if savedPriority == rarity or type(savedPriority) == "table" and savedPriority[rarity] then
+						selectedRarities[rarity] = true
+					end
+				end
+				if selectedRarities.Off then
+					selectedRarities = { Off = true }
+				end
+				cfg.puffshrooms.raritypriority = selectedRarities
+				Puffshrooms.AddDropdown("Priority of Rarity", rarityOptions, nil, nil, "puffshrooms", "raritypriority", { Multiple = true, Exclusive = { Off = true } })
+			end
 			Puffshrooms.AddSwitch("High Level Priority", nil, "puffshrooms", "highlvlpriority")
 			Puffshrooms.AddSwitch("Maintain 100x Blessing", nil, "puffshrooms", "maintain")
 			Puffshrooms.AddSlider("Minimum Level", nil, 1, 30, "puffshrooms", "min", { Left = true })
